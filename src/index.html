@@ -372,6 +372,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
         <div class="sec-h">حالتك الآن</div>
         <div id="attStatus"></div>
         <div class="gps" id="gpsChip" role="status"></div>
+        <div class="hint">يُطلب موقعك فقط عند تسجيل الدخول والخروج والاستراحة وطلب الإجازة.</div>
         <label for="att-place">المكان (اختياري، يُسجَّل الموقع تلقائيًا)
           <input id="att-place" type="text" maxlength="160" placeholder="مثال: موقع المشروع، مبنى B" autocomplete="off">
         </label>
@@ -383,7 +384,6 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
         </div>
         <div class="row">
           <button class="btn" id="breakBtn" type="button" hidden>بدء استراحة</button>
-          <button class="btn" id="locRefreshBtn" type="button">تحديث حالة الموقع</button>
         </div>
       </div>
 
@@ -794,7 +794,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
         if (!navigator.geolocation) return fin(null, { code: 0 });
         navigator.geolocation.getCurrentPosition(function (p) {
           var f = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy), at: Date.now() };
-          recordFix(f); fin(f);
+          fin(f);
         }, function (e) { fin(null, e); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
       } catch (e) { fin(null, { code: 0 }); }
     });
@@ -837,8 +837,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
     task_requests: function () { return q(sb.from('task_requests').select('*').order('created_at', { ascending: true }).limit(200)).then(function (d) { requests = d || []; renderTasks(); renderDash(); }); },
     attendance: function () {
       return q(sb.from('attendance').select('*').gte('in_at', iso(Date.now() - HIST)).order('in_at', { ascending: false }).limit(2500)).then(function (d) {
-        logs = d || []; logsReady = true; renderTime(); renderDash(); setTimeout(checkReminders, 400); trackSync();
-      });
+        logs = d || []; logsReady = true; renderTime(); renderDash(); setTimeout(checkReminders, 400);      });
     },
     breaks: function () {
       return q(sb.from('breaks').select('*').gte('start_at', iso(Date.now() - HIST)).order('start_at', { ascending: false }).limit(5000)).then(function (d) { brks = d || []; renderTime(); renderDash(); });
@@ -1575,7 +1574,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
       var myDays = dailyBreakdownFor(uid, rg[0], rg[1]);
       var myAbs = myDays.filter(function (d) { return d.status === 'absent'; }).length;
       box.append(el('div', { class: 'stats' },
-        [['أيام الدوام', String(r.days)], ['أيام الغياب', String(myAbs)], ['ساعات العمل', hh(r.work)], ['الاستراحات', hh(r.brk)], ['موقع متوقف', hh(r.loc)], ['الوقت الإضافي', hh(r.ot)], ['مرات التأخر', String(r.late)]].map(function (s) { return el('div', { class: 'stat' }, el('b', { text: s[1] }), el('span', { text: s[0] })); })));
+        [['أيام الدوام', String(r.days)], ['أيام الغياب', String(myAbs)], ['ساعات العمل', hh(r.work)], ['الاستراحات', hh(r.brk)], ['الوقت الإضافي', hh(r.ot)], ['مرات التأخر', String(r.late)]].map(function (s) { return el('div', { class: 'stat' }, el('b', { text: s[1] }), el('span', { text: s[0] })); })));
       renderDailyDetails(box, uid, rg, 'تفصيل حركتك اليومية خلال الفترة');
       return;
     }
@@ -1626,9 +1625,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
     if (!m) {
       var o = myOpen(), ob = myBreak();
       var st = $('#attStatus'); st.replaceChildren();
-      st.append(ob && isAutoBrk(ob)
-        ? el('div', null, el('span', { class: 'pill s-rej' }, el('i'), 'الموقع متوقف: الدوام غير محتسب'), el('div', { class: 'hint', text: 'منذ ' + when(ob.start_at) + ' · ' + dur(NOW() - T(ob.start_at)) + '. فعّل الموقع (GPS) من الجهاز ثم اضغط «تحديث حالة الموقع» ليعود احتساب دوامك.' }))
-        : ob
+      st.append(ob
         ? el('div', null, el('span', { class: 'pill s-progress' }, el('i'), 'في استراحة'), el('div', { class: 'hint', text: 'منذ ' + when(ob.start_at) + ' · ' + dur(NOW() - T(ob.start_at)) }))
         : o
           ? el('div', null, el('span', { class: 'pill s-done' }, el('i'), 'على رأس العمل'), el('div', { class: 'hint', text: 'منذ ' + when(o.in_at) + ' · ' + dur(NOW() - T(o.in_at)) }))
@@ -1636,8 +1633,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
       $('#checkBtn').textContent = o ? 'تسجيل خروج بالصورة' : 'تسجيل دخول بالصورة';
       $('#noPhotoBtn').hidden = !!o;
       $('#noPhotoOutBtn').hidden = !o;
-      $('#breakBtn').hidden = !o || isAutoBrk(ob);
-      $('#locRefreshBtn').className = 'btn' + (ob && isAutoBrk(ob) ? ' primary' : '');
+      $('#breakBtn').hidden = !o;
       $('#breakBtn').textContent = ob ? 'إنهاء الاستراحة' : 'بدء استراحة';
       setGps();
     }
@@ -1682,17 +1678,9 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
       else if (!working) { st = 'يوم عطلة'; cls = 's-new'; }
       else if (nowMin >= hm(shift.start)) { st = 'لم يسجّل دخوله'; cls = 's-rej'; cnt.absent++; lst.absent.push({ p: p }); }
       else { st = 'لم يبدأ الدوام بعد'; cls = 's-new'; }
-      var last = tl ? eventsOf(tl).slice(-1)[0] : null, pr = presMap[p.id], kids = [];
+      var evl = open || tl, last = evl ? eventsOf(evl).slice(-1)[0] : null, pr = presMap[p.id], kids = [];
       kids.push(el('div', { class: 'row', style: 'justify-content:flex-start' }, el('b', { text: nameOf(p.id) }), el('span', { class: 'pill ' + cls }, el('i'), st)));
       if (last) kids.push(evRow(last));
-      var gpsLine = [];
-      if (!open && !ob) gpsLine.push(el('span', { class: 'gps', text: 'خارج الدوام · الموقع لا يُتتبَّع' }));
-      else if (pr && pr.loc_at) {
-        var age = NOW() - T(pr.loc_at), fresh = age < TRACK_MS * 2.5;
-        gpsLine.push(el('span', { class: 'gps ' + (fresh ? 'ok' : 'bad'), text: (pr.loc_src === 'net' ? 'موقع الشبكة' : pr.loc_src === 'gps' ? 'GPS' : 'الموقع') + (fresh ? ' · ' : ' · متأخر · ') + ago(age) }),
-          el('a', { class: 'map-link', href: mapUrl(pr.lat, pr.lng), target: '_blank', rel: 'noopener', text: 'عرض على الخريطة (±' + (pr.acc || '?') + ' م)' }));
-      } else gpsLine.push(el('span', { class: 'gps bad', text: 'في الدوام ولم يصل موقعه بعد' }));
-      kids.push(el('div', { class: 'ev' }, gpsLine));
       if (pr) kids.push(el('div', { class: 'hint', text: 'آخر ظهور في التطبيق: ' + ago(NOW() - T(pr.last_seen)) }));
       rows.push(el('div', { class: 'person' }, el('div', { class: 'stack live' }, kids)));
     });
@@ -1730,11 +1718,11 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
     if (dashSel === 'inn') {
       title = 'المتواجدون الآن (على رأس العمل)'; empty = 'لا أحد على رأس العمل الآن.';
       lst.inn.forEach(function (r) {
-        var pr = presMap[r.p.id];
+        var ev = eventsOf(r.open).filter(function (e) { return e.lat != null; }).slice(-1)[0];
         rows.push(el('div', { class: 'dd-row' }, who(r.p),
           el('div', { class: 'hint', text: 'دخل ' + when(r.open.in_at) + ' · منذ ' + dur(NOW() - T(r.open.in_at)) + (r.open.ot_answer === 'yes' ? ' · وقت إضافي' : '') }),
           r.open.in_place ? el('div', { class: 'hint', text: 'المكان: ' + r.open.in_place }) : null,
-          pr && pr.loc_at ? el('a', { class: 'map-link', href: mapUrl(pr.lat, pr.lng), target: '_blank', rel: 'noopener', text: 'آخر موقع (' + ago(NOW() - T(pr.loc_at)) + ') على الخريطة' }) : el('div', { class: 'hint', text: 'لم يصل موقعه بعد' })));
+          ev ? el('a', { class: 'map-link', href: mapUrl(ev.lat, ev.lng), target: '_blank', rel: 'noopener', text: 'موقع آخر تسجيل (' + ev.label + ' · ' + when(ev.t) + ')' }) : el('div', { class: 'hint', text: 'لا موقع مسجَّل' })));
       });
     } else if (dashSel === 'brk') {
       title = 'في استراحة'; empty = 'لا أحد في استراحة الآن.';
@@ -1808,6 +1796,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
       el('div', { class: 't-top' }, el('h3', { class: 't-title', text: nameOf(i.user_id) }), el('span', { class: 'pill ' + cls }, el('i'), lbl)),
       el('div', { class: 't-sub' }, subItems),
       i.reason ? el('div', { class: 'hint', text: i.reason }) : null,
+      i.req_lat != null ? el('a', { class: 'map-link', href: mapUrl(i.req_lat, i.req_lng), target: '_blank', rel: 'noopener', text: 'موقعه عند طلب الإجازة (±' + (i.req_acc || '?') + ' م)' }) : null,
       actions.length ? el('div', { class: 'row' }, actions) : null);
   }
 
@@ -1833,7 +1822,14 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
     if (to < from) { toast('تاريخ النهاية قبل تاريخ البداية.'); return; }
     if (k === 'hourly' && (!t1 || !t2 || t2 <= t1)) { toast('تحقّق من وقت بداية ونهاية الإجازة الساعية.'); return; }
     var row = { from_date: from, to_date: to, leave_kind: k, from_time: k === 'hourly' ? t1 : null, to_time: k === 'hourly' ? t2 : null, reason: $('#lv-reason').value.trim() };
-    return q(sb.from('leaves').insert(row)).then(function () { $('#lv-reason').value = ''; toast('أُرسل طلب الإجازة وينتظر الموافقة'); return loaders.leaves(); });
+    toast('جارٍ تحديد الموقع وإرسال الطلب…');
+    return (isManager() ? Promise.resolve(null) : getFix()).then(function (f) {
+      var full = f ? Object.assign({ req_lat: f.lat, req_lng: f.lng, req_acc: f.acc }, row) : row;
+      return q(sb.from('leaves').insert(full)).catch(function (er) {
+        if (f && /req_(lat|lng|acc)|schema cache/i.test((er && er.message) || '')) return q(sb.from('leaves').insert(row));   /* schema_v9 لم يُشغَّل بعد */
+        throw er;
+      }).then(function () { $('#lv-reason').value = ''; toast(f || isManager() ? 'أُرسل طلب الإجازة وينتظر الموافقة' : 'أُرسل الطلب بدون موقع (تعذّر تحديده)'); return loaders.leaves(); });
+    });
   }));
   $('#grantForm').addEventListener('submit', guard(function (e) {
     e.preventDefault();
@@ -2328,11 +2324,11 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
   function renderGaps() {
     var box = $('#gapBox'); if (!box) return; box.replaceChildren();
     if (!isManager()) return;
-    if (v6Missing) { box.append(el('div', { class: 'hint', text: 'مراجعة انقطاع الموقع تحتاج تشغيل schema_v6.sql في Supabase.' })); return; }
+    if (v6Missing || !gaps.length) return;
     var rg = range(period), list = gaps.filter(function (g) { var t = T(g.from_at); return t >= rg[0] && t < rg[1]; });
     var pend = gaps.filter(gapPending), rest = list.filter(function (g) { return !gapPending(g); });
-    box.append(el('div', { class: 'sec-h', text: 'انقطاعات الموقع والمراجعة' }));
-    box.append(el('div', { class: 'hint', style: 'margin-bottom:8px', text: 'ما انقطع فيه وصول الموقع أثناء الدوام لأكثر من 15 دقيقة. انقطاع الشبكة والإنترنت يبقى محتسبًا، وإغلاق الموقع يصير استراحة. غير المعروف السبب يبقى محتسبًا حتى تحسمه.' }));
+    box.append(el('div', { class: 'sec-h', text: 'سجل انقطاعات الموقع السابقة' }));
+    box.append(el('div', { class: 'hint', style: 'margin-bottom:8px', text: 'سجلات من نظام التتبع السابق. لم تعد تُسجَّل انقطاعات جديدة.' }));
     if (!pend.length && !rest.length) { box.append(el('div', { class: 'none', text: 'لا توجد انقطاعات في هذه الفترة.' })); return; }
     if (pend.length) { box.append(el('div', { class: 'sub-h', text: 'بانتظار مراجعتك (' + pend.length + ')' })); pend.forEach(function (g) { box.append(gapCard(g)); }); }
     if (rest.length) {
@@ -2468,11 +2464,11 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
   });
   function custDialog(c, scope, holder, kindPreset) {
     var isW = scope === 'workshop', wh = isW && !!(kindPreset || c), k0 = kindPreset || (c && c.kind);
-    var ttl = c ? 'تعديل' : wh ? (k0 === 'material' ? 'إضافة مادة إلى المستودع' : 'إضافة عدة إلى المستودع') : (isW ? 'إضافة عدة للورشة' : 'إضافة إلى عهدة موظف');
+    var ttl = c ? 'تعديل' : wh ? WH_TXT[k0].addT : (isW ? 'إضافة عدة للورشة' : 'إضافة إلى عهدة موظف');
     dialog(ttl, function (b) {
       var hold = holderSel(c ? c.holder_id : holder, isW ? 'في مخزن الورشة (بلا موظف)' : 'اختر الموظف');
-      var kind = el('select', null, el('option', { value: 'tool', text: 'عدة / أداة' }), el('option', { value: 'material', text: 'مادة' }));
-      var name = el('input', { type: 'text', maxlength: '120', required: true, placeholder: k0 === 'material' ? 'مثال: كابل 6 ملم' : (k0 === 'tool' ? 'مثال: مثقاب' : '') }), qty = el('input', { type: 'text', inputmode: 'decimal', value: '1' }), unit = el('input', { type: 'text', maxlength: '20', placeholder: 'قطعة، متر…' }), note = el('input', { type: 'text', maxlength: '300', placeholder: 'اختياري' });
+      var kind = el('select', null, el('option', { value: 'perm', text: 'عهدة دائمة (تبقى مع الموظف)' }), el('option', { value: 'tool', text: 'عدة ورشة' }), el('option', { value: 'material', text: 'مادة' }));
+      var name = el('input', { type: 'text', maxlength: '120', required: true, placeholder: k0 ? WH_TXT[k0].ex : '' }), qty = el('input', { type: 'text', inputmode: 'decimal', value: '1' }), unit = el('input', { type: 'text', maxlength: '20', placeholder: 'قطعة، متر…' }), note = el('input', { type: 'text', maxlength: '300', placeholder: 'اختياري' });
       if (k0) kind.value = k0;
       if (c) { name.value = c.name; qty.value = c.qty; unit.value = c.unit || ''; note.value = c.note || ''; }
       if (!wh || (c && c.holder_id)) b.append(lab(isW ? 'في عهدة' : 'الموظف', hold));
@@ -2489,6 +2485,26 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
   }
   /* --- التحديد المتعدد والاستيراد من ملف للمستودع والعُهد --- */
   var whSel = new Map(), custSel = new Map(), hideZeroWh = false;
+  /* ثلاثة مستودعات: مواد، عدة ورش (تُسلَّم لورشة محددة وتُعاد)، عهد (عدة تبقى دائمًا مع الموظف) */
+  var KIND_LBL = { material: 'مادة', tool: 'عدة ورشة', perm: 'عهدة دائمة' };
+  var WH_TXT = {
+    material: { title: 'مستودع المواد', add: 'إضافة مادة', addT: 'إضافة مادة إلى المستودع', imp: 'استيراد مواد إلى المستودع', ex: 'مثال: كابل 6 ملم', pick: 'حدد عدة مواد لتسليمها دفعة واحدة، أو استورد قائمة من ملف CSV.', empty: 'المستودع فارغ. أضف المواد المتوفرة أو استوردها من ملف.' },
+    tool: { title: 'مستودع العدة', add: 'إضافة عدة', addT: 'إضافة عدة إلى المستودع', imp: 'استيراد عدة إلى المستودع', ex: 'مثال: مثقاب', pick: 'عدة تُسلَّم للموظف على ورشة محددة ثم تُعاد. يمكنك تحديد عدة أدوات معًا.', empty: 'المستودع فارغ. أضف العدة المتوفرة أو استوردها من ملف.' },
+    perm: { title: 'مستودع العهد', add: 'إضافة عهدة', addT: 'إضافة إلى مستودع العهد', imp: 'استيراد إلى مستودع العهد', ex: 'مثال: حقيبة عدة شخصية', pick: 'العدة التي تبقى دائمًا مع الموظف. ما تسلّمه من هنا يظهر في «العهدة الدائمة».', empty: 'مستودع العهد فارغ. أضف العدة الدائمة أو استوردها من ملف.' }
+  };
+  function taskSel() {
+    return el('select', null, el('option', { value: '', text: '— بدون تحديد ورشة —' }),
+      tasks.filter(function (t) { return !isClosed(t); }).map(function (t) { return el('option', { value: t.id, text: t.title + (t.place ? ' · ' + t.place : '') }); }));
+  }
+  function issueArgs(holder, list, task) { var a = { p_holder: holder, p_items: list }; if (task) a.p_task = task; return a; }
+  /* يقسم عهدة الموظف إلى: دائمة، وما سُلّم للورش */
+  function custGroups(box, rows, mgr) {
+    [['العهدة الدائمة', rows.filter(function (c) { return c.kind === 'perm'; })], ['عدة ومواد الورش', rows.filter(function (c) { return c.kind !== 'perm'; })]].forEach(function (g) {
+      if (!g[1].length) return;
+      box.append(el('div', { class: 'sub-h', text: g[0] + ' (' + g[1].length + ')' }));
+      g[1].forEach(function (c) { box.append(custLine(c, mgr)); });
+    });
+  }
 
   function parseCsvText(txt) {
     txt = txt.replace(/^\uFEFF/, '');
@@ -2514,8 +2530,8 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
     for (var r = start; r < rows.length; r++) {
       var cols = rows[r];
       if (cols.length < 2) continue;
-      var kRaw = cols[0], isTypeCol = /^(مواد|مادة|عدة|عده|أدوات|material|tool)$/i.test(kRaw);
-      var kind = isTypeCol ? (/^(عدة|عده|أدوات|tool)$/i.test(kRaw) ? 'tool' : 'material') : null;
+      var kRaw = cols[0], isTypeCol = /^(مواد|مادة|عدة|عده|أدوات|عهدة|عهده|عهد|material|tool|perm)$/i.test(kRaw);
+      var kind = isTypeCol ? (/^(عدة|عده|أدوات|tool)$/i.test(kRaw) ? 'tool' : (/^(عهدة|عهده|عهد|perm)$/i.test(kRaw) ? 'perm' : 'material')) : null;
       var name = isTypeCol ? (cols[1] || '') : (cols[0] || '');
       var qtyStr = isTypeCol ? (cols[2] || '0') : (cols[1] || '0');
       var unit = isTypeCol ? (cols[3] || '') : (cols[2] || '');
@@ -2530,9 +2546,9 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
   }
 
   function downloadCsvTemplate(defaultKind) {
-    var kLabel = defaultKind === 'tool' ? 'عدة' : 'مادة';
+    var kLabel = defaultKind === 'perm' ? 'عهدة' : (defaultKind === 'tool' ? 'عدة' : 'مادة');
     var csv = '\uFEFFالنوع,الاسم,الكمية,الوحدة,ملاحظة\n'
-      + kLabel + ',' + (defaultKind === 'tool' ? 'مثقاب كهربائي' : 'كابل 6 ملم') + ',5,' + (defaultKind === 'tool' ? 'قطعة' : 'متر') + ',مثال للتوضيح\n';
+      + kLabel + ',' + (defaultKind !== 'material' ? 'مثقاب كهربائي' : 'كابل 6 ملم') + ',5,' + (defaultKind !== 'material' ? 'قطعة' : 'متر') + ',مثال للتوضيح\n';
     var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -2542,7 +2558,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
   }
 
   function openImportDialog(scope, holder, defaultKind) {
-    var ttl = scope === 'personal' ? 'استيراد إلى عهدة موظف' : (defaultKind === 'tool' ? 'استيراد عدة إلى المستودع' : 'استيراد مواد إلى المستودع');
+    var ttl = scope === 'personal' ? 'استيراد إلى عهدة موظف' : WH_TXT[defaultKind || 'material'].imp;
     var parsedRows = [];
     dialog(ttl, function (b) {
       var hold = scope === 'personal' ? holderSel(holder, 'اختر الموظف') : null;
@@ -2563,7 +2579,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
             preview.innerHTML = '';
             preview.append(el('b', { text: 'تمت قراءة ' + parsedRows.length + ' صنف جاهز للاستيراد:' }));
             parsedRows.slice(0, 20).forEach(function (r) {
-              preview.append(el('div', { text: '• [' + (r.kind === 'tool' ? 'عدة' : 'مادة') + '] ' + r.name + ' — ' + fmtN(r.qty) + (r.unit ? ' ' + r.unit : '') }));
+              preview.append(el('div', { text: '• [' + KIND_LBL[r.kind] + '] ' + r.name + ' — ' + fmtN(r.qty) + (r.unit ? ' ' + r.unit : '') }));
             });
             if (parsedRows.length > 20) preview.append(el('div', { text: '... و ' + (parsedRows.length - 20) + ' صنف آخر' }));
           } catch (err) {
@@ -2599,16 +2615,18 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
   function whIssue(c) {
     dialog('تسليم «' + c.name + '» لموظف', function (b) {
       var hold = holderSel(null, 'اختر الموظف'), qty = el('input', { type: 'text', inputmode: 'decimal', value: '1' });
+      var tsk = c.kind === 'perm' ? null : taskSel();
       b.append(el('div', { class: 'hint', text: 'المتوفر في المستودع: ' + fmtN(c.qty) + (c.unit ? ' ' + c.unit : '') }), lab('الموظف', hold), lab('الكمية', qty));
+      if (tsk) b.append(lab('على أي ورشة (مهمة)؟', tsk));
       return function () {
         var v = parseNum(qty.value);
         if (!hold.value) throw new Error('اختر الموظف');
         if (!(v > 0)) throw new Error('اكتب كمية أكبر من صفر');
         if (v > +c.qty + 0.001) throw new Error('الكمية أكبر من المتوفر (' + fmtN(c.qty) + ')');
-        return { h: hold.value, q: v };
+        return { h: hold.value, q: v, t: tsk ? tsk.value : '' };
       };
     }, 'تسليم').then(function (r) {
-      if (r) whAction('warehouse_issue_batch', { p_holder: r.h, p_items: [{ id: c.id, qty: r.q }] }, 'تم التسليم وخُصمت الكمية من المستودع');
+      if (r) whAction('warehouse_issue_batch', issueArgs(r.h, [{ id: c.id, qty: r.q }], r.t), 'تم التسليم وخُصمت الكمية من المستودع');
     }).catch(fail);
   }
 
@@ -2622,6 +2640,8 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
     dialog('تسليم ' + items.length + ' عنصر محدد لموظف', function (b) {
       var hold = holderSel(null, 'اختر الموظف');
       b.append(lab('الموظف المستلم', hold));
+      var tsk = kind === 'perm' ? null : taskSel();
+      if (tsk) b.append(lab('على أي ورشة (مهمة)؟', tsk));
       items.forEach(function (it) {
         b.append(el('div', { class: 'hint', text: '• ' + it.c.name + ': ' + fmtN(it.qty) + (it.c.unit ? ' ' + it.c.unit : '') + ' (المتوفر: ' + fmtN(it.c.qty) + ')' }));
       });
@@ -2630,12 +2650,12 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
         items.forEach(function (it) {
           if (it.qty > +it.c.qty + 0.001) throw new Error('الكمية المطلوبة من «' + it.c.name + '» أكبر من المتوفر');
         });
-        return { h: hold.value, list: items.map(function (it) { return { id: it.c.id, qty: it.qty }; }) };
+        return { h: hold.value, t: tsk ? tsk.value : '', list: items.map(function (it) { return { id: it.c.id, qty: it.qty }; }) };
       };
     }, 'تأكيد التسليم').then(function (r) {
       if (!r) return;
       whSel.clear();
-      whAction('warehouse_issue_batch', { p_holder: r.h, p_items: r.list }, 'تم تسليم العناصر المحددة وخصمها من المستودع');
+      whAction('warehouse_issue_batch', issueArgs(r.h, r.list, r.t), 'تم تسليم العناصر المحددة وخصمها من المستودع');
     }).catch(fail);
   }
 
@@ -2661,7 +2681,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
     var list = [];
     custSel.forEach(function (qty, id) {
       var c = custody.find(function (x) { return x.id === id && x.scope === 'personal'; });
-      if (c && qty > 0) list.push({ id: c.id, qty: Math.min(qty, +c.qty), mode: mode, name: c.name });
+      if (c && qty > 0 && !(mode === 'consume' && c.kind === 'perm')) list.push({ id: c.id, qty: Math.min(qty, +c.qty), mode: mode, name: c.name });
     });
     if (!list.length) return toast('حدد عنصراً واحداً على الأقل');
     var isConsume = mode === 'consume';
@@ -2716,9 +2736,10 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
       el('div', { class: 'mat-top' },
         chk,
         el('b', { text: c.name }),
-        el('span', { class: 'badge', text: c.kind === 'material' ? 'مادة' : 'عدة' }),
+        el('span', { class: 'badge', text: KIND_LBL[c.kind] || c.kind }),
         el('span', { class: 'hint', text: fmtN(c.qty) + (c.unit ? ' ' + c.unit : '') }),
         qInp),
+      c.task_id ? el('div', { class: 'hint', text: 'للورشة: ' + (taskById(c.task_id) ? taskById(c.task_id).title : 'مهمة محددة') }) : null,
       c.note ? el('div', { class: 'hint', text: c.note }) : null,
       mgr ? el('div', { class: 'row' },
         el('button', { class: 'btn', type: 'button', onclick: function () { custDialog(c, c.scope, c.holder_id); }, text: 'تعديل' }),
@@ -2748,12 +2769,19 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
     return el('div', { class: 'hint', text: txt + ' · ' + nameOf(l.by_user) + ' · ' + when(l.created_at) });
   }
 
+  /* إعادة رسم تبويب «المزيد» بعد التحديد (نزيل التركيز أولًا لأن renderMore لا يرسم وخانة داخله مفعّلة) */
+  function render() {
+    var a = document.activeElement, box = $('#moreBox');
+    if (a && a.blur && box && box.contains(a)) a.blur();
+    renderMore();
+  }
+
   function secCust(box, mgr) {
     if (!mgr) {
       var mine = custody.filter(function (c) { return c.holder_id === uid; });
       box.append(el('div', { class: 'sec-h', text: 'العدة والمواد التي في عهدتك' }));
       if (!mine.length) box.append(el('div', { class: 'none', text: 'لا يوجد شيء في عهدتك حاليًا.' }));
-      mine.forEach(function (c) { box.append(custLine(c, false)); });
+      custGroups(box, mine, false);
       return;
     }
     box.append(el('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap;gap:6px' },
@@ -2779,7 +2807,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
       d.append(el('summary', null, el('b', { text: p.name || p.username }), el('span', { class: 'badge', text: rows.length + ' عنصر' })));
       var body = el('div', { class: 'accb' });
       if (!rows.length) body.append(el('div', { class: 'none', text: 'لا شيء في عهدته.' }));
-      rows.forEach(function (c) { body.append(custLine(c, true)); });
+      custGroups(body, rows, true);
       body.append(el('div', { class: 'row' }, el('button', { class: 'btn', type: 'button', onclick: function () { custDialog(null, 'personal', p.id); }, text: 'إضافة لعهدة ' + (p.name || '') })));
       d.append(body); box.append(d);
     });
@@ -2791,18 +2819,18 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
 
   /* المستودعان: مواد وعدة منفصلان مع تحديد متعدد واستيراد من ملف */
   function secWh(box, mgr, kind) {
-    var mat = kind === 'material', rows = custody.filter(function (c) { return c.scope === 'workshop' && c.kind === kind; });
+    var tx = WH_TXT[kind], rows = custody.filter(function (c) { return c.scope === 'workshop' && c.kind === kind; });
     var inW = rows.filter(function (c) { return !c.holder_id && (!hideZeroWh || +c.qty > 0); });
     var out = rows.filter(function (c) { return c.holder_id; });
 
     box.append(el('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap;gap:6px' },
-      el('div', { class: 'sec-h', style: 'margin:0', text: mat ? 'مستودع المواد' : 'مستودع العدة' }),
+      el('div', { class: 'sec-h', style: 'margin:0', text: tx.title }),
       mgr ? el('div', { class: 'row' },
         el('button', { class: 'btn', type: 'button', onclick: function () { openImportDialog('workshop', null, kind); }, text: 'استيراد ملف' }),
-        el('button', { class: 'btn primary', type: 'button', onclick: function () { custDialog(null, 'workshop', null, kind); }, text: mat ? 'إضافة مادة' : 'إضافة عدة' })) : null));
+        el('button', { class: 'btn primary', type: 'button', onclick: function () { custDialog(null, 'workshop', null, kind); }, text: tx.add })) : null));
 
     box.append(el('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:6px 0' },
-      el('span', { class: 'hint', text: mat ? 'حدد عدة مواد لتسليمها دفعة واحدة، أو استورد قائمة من ملف CSV.' : 'حدد عدة أدوات لتسليمها دفعة واحدة، أو استورد قائمة من ملف CSV.' }),
+      el('span', { class: 'hint', text: tx.pick }),
       el('button', { class: 'btn', type: 'button', style: 'padding:4px 8px;font-size:12px', onclick: function () { hideZeroWh = !hideZeroWh; render(); }, text: hideZeroWh ? 'إظهار المنتهية (0)' : 'إخفاء المنتهية (0)' })));
 
     var selCount = 0;
@@ -2815,7 +2843,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
           el('button', { class: 'btn', type: 'button', onclick: function () { inW.forEach(function (c) { whSel.delete(c.id); }); render(); }, text: 'إلغاء التحديد' }))));
     }
 
-    if (!rows.length) box.append(el('div', { class: 'none', text: mat ? 'المستودع فارغ. أضف المواد المتوفرة أو استوردها من ملف.' : 'المستودع فارغ. أضف العدة المتوفرة أو استوردها من ملف.' }));
+    if (!rows.length) box.append(el('div', { class: 'none', text: tx.empty }));
 
     var line = function (c, held) {
       var canPick = mgr && !held && +c.qty > 0;
@@ -2936,10 +2964,10 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
     var a = document.activeElement; if (a && box.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) return;
     var mgr = isManager(), owner = isOwner();
     box.replaceChildren();
-    var secs = [['cust', mgr ? 'العهد' : 'عهدتي'], ['mat', 'مستودع المواد'], ['tool', 'مستودع العدة'], ['adv', owner ? 'السلف' : 'سلفتي']];
+    var secs = [['cust', mgr ? 'عهدة الموظفين' : 'عهدتي'], ['perm', 'مستودع العهد'], ['tool', 'مستودع العدة'], ['mat', 'مستودع المواد'], ['adv', owner ? 'السلف' : 'سلفتي']];
     box.append(el('div', { class: 'seg', style: 'margin-bottom:12px;grid-template-columns:repeat(2,1fr)' }, secs.map(function (s) { return el('button', { type: 'button', 'aria-pressed': String(moreSec === s[0]), onclick: function () { moreSec = s[0]; renderMore(); }, text: s[1] }); })));
     if (v4Missing) { box.append(el('div', { class: 'hint-card', text: V4_HINT })); return; }
-    if (moreSec === 'cust') secCust(box, mgr); else if (moreSec === 'mat' || moreSec === 'tool') secWh(box, mgr, moreSec === 'mat' ? 'material' : 'tool'); else secAdv(box, owner);
+    if (moreSec === 'cust') secCust(box, mgr); else if (moreSec === 'mat' || moreSec === 'tool' || moreSec === 'perm') secWh(box, mgr, moreSec === 'mat' ? 'material' : moreSec); else secAdv(box, owner);
   }
   function dashExtra(al) {
     if (v4Missing) return;
@@ -3111,7 +3139,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
     $('#dock').hidden = t !== 'chat';
     if (t !== 'chat') { stopTalk(); if (vm) vmEnd(false); }
     if (t === 'chat') { renderChan(); main.scrollTop = main.scrollHeight; }
-    if (t === 'time') { renderTime(); if (!isManager()) getFix(); }
+    if (t === 'time') renderTime();
     if (t === 'dash') renderDash();
     if (t === 'more') renderMore();
   }
@@ -3159,178 +3187,18 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
     channel = null; uid = null; me = null; logsReady = false;
     profiles = []; pmap = {}; tasks = []; tmembers = []; photos = []; requests = []; logs = []; brks = []; leaves = []; msgs = []; presMap = {};
     chan = 'general'; msgsInit = false; knownMsg.clear();
-    pttLeave(); stopTalk(); if (vm) vmEnd(false); topicCache = {}; pttNext = 0; pressed = false; probeFails = 0; dashSel = null; trailBuf = []; offLog = []; offOpen = null; lastAckAt = 0; lastOkAt = 0;
-    stopBg(); bgLast = null; wasTracking = false; lastSent = 0;
+    pttLeave(); stopTalk(); if (vm) vmEnd(false); topicCache = {}; pttNext = 0; pressed = false; dashSel = null; lastSeenSent = 0;
     msgNodes.forEach(function (n) { n.remove(); }); msgNodes.clear();
     hideRemind(); $('#dlg').hidden = true; dlgResolve = null;
   }
-  /* ---------- تتبع الموقع أثناء الدوام (من تسجيل الدخول حتى الخروج فقط) ---------- */
-  var TRACK_MS = 300000; /* كل 5 دقائق موقع تقريبي لتوفير البطارية */
-  var lastSent = 0, trackBusy = false, wasTracking = false, bgId = null, bgLast = null, lastSentFix = null;
-  function distMeters(a, b, c, d) {
-    if (a == null || b == null || c == null || d == null) return 999999;
-    var R = 6371000, p1 = a * Math.PI / 180, p2 = c * Math.PI / 180;
-    var dp = (c - a) * Math.PI / 180, dl = (d - b) * Math.PI / 180;
-    var x = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
-    return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  /* ---------- الموقع يُطلب فقط عند: الدخول، الخروج، الاستراحة، طلب الإجازة (أو بزر يضغطه المستخدم) ---------- */
+  /* لا تتبّع أثناء الدوام ولا خدمة خلفية، وتوقف الموقع لا يفتح استراحة. هذه الإشارة «آخر ظهور» فقط، بلا موقع. */
+  var lastSeenSent = 0;
+  function heartbeat() {
+    if (!sb || !uid || !me || document.hidden || Date.now() - lastSeenSent < 300000) return;
+    lastSeenSent = Date.now();
+    sb.rpc('touch_presence', {}).then(function () {}, function () {});
   }
-  /* سجل محلي للانقطاع: نقاط الموقع التي التقطها الجهاز (حتى بلا إنترنت) وفترات إغلاق الموقع، يُرسَل للخادم عند عودة الاتصال ليراجع السبب */
-  var trailBuf = [], offLog = [], offOpen = null, lastAckAt = 0, lastOkAt = 0;
-  function recordFix(f) {
-    if (!f || !trackActive()) return;
-    var t = NOW(); lastOkAt = t;
-    if (offOpen != null) { offLog.push([offOpen, t]); offOpen = null; if (offLog.length > 20) offLog.shift(); }
-    var l = trailBuf[trailBuf.length - 1];
-    if (!l || t - l[0] > 30000) { trailBuf.push([t, f.lat, f.lng, f.acc || 0]); if (trailBuf.length > 200) trailBuf.shift(); }
-  }
-  function recordOff() { if (trackActive() && offOpen == null) offOpen = lastOkAt || NOW(); }
-  function trackActive() { return !!(sb && uid && me && !isManager() && myOpen()); }
-  function readPosEx(opts) {
-    return new Promise(function (res) {
-      var done = false, to = setTimeout(function () { fin(null, 3); }, opts.timeout + 3000);
-      function fin(v, code) { if (done) return; done = true; clearTimeout(to); res({ fix: v, code: code }); }
-      try {
-        if (!navigator.geolocation) return fin(null, 0);
-        navigator.geolocation.getCurrentPosition(function (p) {
-          var f = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy), at: Date.now() };
-          recordFix(f); fin(f);
-        }, function (e) { fin(null, e && e.code); }, opts);
-      } catch (e) { fin(null, 0); }
-    });
-  }
-  function readPos(opts) { return readPosEx(opts).then(function (r) { return r.fix; }); }
-  /* وضع توفير البطارية: موقع تقريبي (الشبكة/المخزّن مؤقتًا) أثناء الدوام، وGPS الدقيق للدخول والخروج فقط */
-  function trackFix() {
-    return readPos({ enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }).then(function (g) {
-      if (g) { g.src = g.acc <= 50 ? 'gps' : 'net'; return g; }
-      return null;
-    });
-  }
-  function pushLoc(f) {
-    var a = f ? { p_lat: f.lat, p_lng: f.lng, p_acc: f.acc, p_src: f.src || null } : {}, sentTo = NOW();
-    if (f) {
-      if (offLog.length) a.p_offs = offLog.slice();
-      if (lastAckAt && sentTo - lastAckAt > 600000) {   /* مرّت مدة طويلة بلا اتصال: نرسل نقاط الموقع الملتقطة أثناءها كدليل */
-        var tr = trailBuf.filter(function (x) { return x[0] > lastAckAt - 60000; }), step = Math.max(1, Math.ceil(tr.length / 100));
-        tr = tr.filter(function (x, i) { return i % step === 0; });
-        if (tr.length) a.p_trail = tr;
-      }
-    }
-    return sb.rpc('touch_presence', a).then(function (r) {
-      if (r.error && f && /Could not find|schema cache/i.test(r.error.message || '')) {   /* schema_v6 لم يُشغَّل بعد: الصيغة الأقدم */
-        return sb.rpc('touch_presence', { p_lat: f.lat, p_lng: f.lng, p_acc: f.acc, p_src: f.src || null }).then(function (r2) {
-          if (r2.error && /Could not find|schema cache/i.test(r2.error.message || '')) return sb.rpc('touch_presence', { p_lat: f.lat, p_lng: f.lng, p_acc: f.acc });
-          return r2;
-        });
-      }
-      return r;
-    }).then(function (r) {
-      if (r && !r.error) { lastSent = Date.now(); lastAckAt = sentTo; if (f) { trailBuf = []; offLog = []; } }
-    });
-  }
-  function sendLoc(force) {
-    if (!sb || !uid || !me || trackBusy) return;
-    var minGap = document.hidden ? TRACK_MS * 2 : TRACK_MS;
-    if (!force && Date.now() - lastSent < minGap) return;
-    if (!trackActive()) { /* خارج الدوام (أو مدير): «آخر ظهور» فقط، بلا موقع */
-      if (document.hidden) return;
-      lastSent = Date.now();
-      sb.rpc('touch_presence', {}).then(function () {}, function () {});
-      return;
-    }
-    trackBusy = true;
-    var bg = bgLast && Date.now() - bgLast.at < 600000 ? bgLast : null;
-    (bg ? Promise.resolve(bg) : trackFix()).then(function (f) {
-      if (!force && f && lastSentFix && distMeters(f.lat, f.lng, lastSentFix.lat, lastSentFix.lng) < 50 && (Date.now() - lastSent < TRACK_MS * 2)) {
-        lastSent = Date.now();
-        return;
-      }
-      if (f) lastSentFix = f;
-      return pushLoc(f);
-    }).catch(function () {}).then(function () { trackBusy = false; });
-  }
-  function trackSync() { /* يُستدعى كلما تغيّر سجل الحضور */
-    var on = trackActive();
-    if (on === wasTracking) return;
-    wasTracking = on;
-    trailBuf = []; offLog = []; offOpen = null; lastAckAt = 0; lastOkAt = 0;
-    if (on) { startBg(); sendLoc(true); } else { stopBg(); bgLast = null; sendLoc(true); }
-  }
-  /* داخل APK: خدمة موقع بالخلفية (إشعار دائم أثناء الدوام) تبقي التتبع يعمل والشاشة مطفأة */
-  function bgPlugin() {
-    try {
-      var C = window.Capacitor; if (!C || !isNative()) return null;
-      return (C.Plugins && C.Plugins.BackgroundGeolocation) || (C.registerPlugin ? C.registerPlugin('BackgroundGeolocation') : null);
-    } catch (e) { return null; }
-  }
-  function startBg() {
-    var BG = bgPlugin(); if (!BG || bgId !== null) return;
-    bgId = 'pending';
-    try {
-      BG.addWatcher({
-        backgroundTitle: 'ميدان: الدوام شغّال',
-        backgroundMessage: 'يُرسَل موقعك لصاحب الفريق أثناء الدوام فقط.',
-        requestPermissions: true, stale: true, distanceFilter: 100
-      }, function (loc, err) {
-        if (err) { if (err.code === 'NOT_AUTHORIZED') { toast('اسمح للتطبيق بالموقع «طوال الوقت» من إعدادات الجهاز ليعمل التتبع أثناء الدوام.'); recordOff(); if (!myBreak()) reportLoc(false).then(function () { return reloadAtt(); }); } return; }
-        if (!loc) return;
-        var acc = Math.round(loc.accuracy || 0);
-        bgLast = { lat: +(+loc.latitude).toFixed(6), lng: +(+loc.longitude).toFixed(6), acc: acc, at: Date.now(), src: acc <= 50 ? 'gps' : 'net' };
-        recordFix(bgLast);
-        if (locBreak()) reportLoc(true, bgLast).then(function () { return reloadAtt(); });
-        sendLoc(false);
-      }).then(function (id) { if (bgId === 'pending') bgId = id; else { try { BG.removeWatcher({ id: id }); } catch (e) {} } }, function () { bgId = null; });
-    } catch (e) { bgId = null; }
-  }
-  function stopBg() {
-    var BG = bgPlugin(), id = bgId; bgId = null;
-    if (BG && id && id !== 'pending') { try { BG.removeWatcher({ id: id }); } catch (e) {} }
-  }
-  /* ---------- إيقاف الموقع = استراحة تلقائية (لا يُحتسب الدوام حتى يعود الموقع) ---------- */
-  var v5Missing = false, probeBusy = false, probeFails = 0;
-  function locBreak() { var b = myBreak(); return isAutoBrk(b) ? b : null; }
-  /* الخادم يفتح/يغلق استراحة «إغلاق الموقع»: on=false الموقع مغلق (مع آخر وقت وموقع معروفين)، on=true عاد (مع موقعه) */
-  function reportLoc(on, f) {
-    if (!trackActive()) return Promise.resolve(null);
-    var a = { p_on: !!on }, lf = on ? f : lastFix;
-    if (!on && lastOkAt) a.p_since = new Date(lastOkAt).toISOString();
-    if (lf) { a.p_lat = lf.lat; a.p_lng = lf.lng; a.p_acc = lf.acc; }
-    return Promise.resolve(sb.rpc('loc_state', a)).then(function (r) {
-      if (r && r.error && /Could not find|schema cache/i.test(r.error.message || '') && Object.keys(a).length > 1) return sb.rpc('loc_state', { p_on: !!on });
-      return r;
-    }).then(function (r) {
-      if (r && r.error) { if (/Could not find|schema cache/i.test(r.error.message || '')) v5Missing = true; return null; }
-      return r ? r.data : null;
-    }, function () { return null; });
-  }
-  /* فحص خفيف كل 3 دقائق والتطبيق ظاهر: فشلان متتاليان بسبب إغلاق الموقع/رفض الإذن = موقع متوقف */
-  function locProbe() {
-    if (!trackActive() || document.hidden || probeBusy) return;
-    probeBusy = true;
-    readPosEx({ enableHighAccuracy: false, timeout: 8000, maximumAge: 180000 }).then(function (r) {
-      if (r.fix) {
-        probeFails = 0; lastFix = r.fix;
-        if (locBreak()) return reportLoc(true, r.fix).then(function (x) { if (x === 'resumed') toast('عاد الموقع وعاد احتساب دوامك.'); return reloadAtt(); });
-      } else if (r.code === 1 || r.code === 2) {
-        probeFails++; recordOff();
-        if (probeFails >= 2 && !myBreak()) return reportLoc(false).then(function (x) { if (x === 'off') toast('الموقع متوقف: لا يُحتسب دوامك حتى تفعّله ثم تضغط «تحديث حالة الموقع».'); return reloadAtt(); });
-      }
-    }).catch(function () {}).then(function () { probeBusy = false; });
-  }
-  var refreshLoc = guard(function () {
-    if (!trackActive()) { setAttMsg('جارٍ فحص الموقع…'); return getFix().then(function (f) { setAttMsg(f ? 'الموقع يعمل (دقة ±' + f.acc + ' م). لست مسجّل دخول حاليًا.' : gpsMsg()); }); }
-    setAttMsg('جارٍ فحص الموقع…');
-    return getFix().then(function (f) {
-      if (f) {
-        probeFails = 0;
-        return reportLoc(true, f).then(function (x) { setAttMsg(x === 'resumed' ? 'عاد الموقع وعاد احتساب دوامك.' : 'الموقع يعمل (دقة ±' + f.acc + ' م).'); sendLoc(true); return reloadAtt(); });
-      }
-      var c = gpsState.code;
-      if (c === 1 || c === 2) return (recordOff(), reportLoc(false)).then(function (x) { setAttMsg(x === 'off' || locBreak() ? 'الموقع متوقف: لا يُحتسب دوامك حتى تفعّله من الجهاز ثم تضغط هذا الزر مجددًا.' : gpsMsg()); return reloadAtt(); });
-      setAttMsg(gpsMsg());
-    });
-  });
-  $('#locRefreshBtn').addEventListener('click', refreshLoc);
 
   function startApp(user) {
     uid = user.id;
@@ -3358,8 +3226,8 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
       channel2.subscribe();
       if (isMgr) { channel3 = sb.channel('midan3'); channel3.on('postgres_changes', { event: '*', schema: 'public', table: 'loc_gaps' }, function () { clearTimeout(load2Timers.gaps); load2Timers.gaps = setTimeout(loadGaps, 300); }); channel3.subscribe(); }
       syncClock(true); loadAll(); loadAll2();
-      ensurePtt(true); sendLoc(true);
-      intervals.push(setInterval(function () { sendLoc(false); }, 60000), setInterval(checkReminders, 60000), setInterval(locProbe, 180000), setInterval(function () { if (!document.hidden) { loadAll(); loadAll2(); syncClock(true); } }, 300000));
+      ensurePtt(true); heartbeat();
+      intervals.push(setInterval(heartbeat, 60000), setInterval(checkReminders, 60000), setInterval(function () { if (!document.hidden) { loadAll(); loadAll2(); syncClock(true); } }, 300000));
     }).catch(function (e) { showLogin('تعذّر تحميل حسابك: ' + ((e && e.message) || '')); });
   }
   function resolveEmail(id) {
@@ -3417,7 +3285,7 @@ button.stat[aria-pressed="true"] { border-color: var(--accent); background: var(
   $('#logoutBtn').addEventListener('click', function () { signOut(); });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { stopTalk(); return; }
-    if (uid) { syncClock(true); loadAll(); loadAll2(); locProbe(); checkReminders(); if (!pttOk) ensurePtt(); sendLoc(false); }
+    if (uid) { syncClock(true); loadAll(); loadAll2(); checkReminders(); if (!pttOk) ensurePtt(); heartbeat(); }
   });
 
   (function boot() {
